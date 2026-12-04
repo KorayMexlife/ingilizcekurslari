@@ -1,18 +1,16 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "ingilizcekurslari",
+  "main": "worker/index.js",
   "compatibility_date": "2026-12-01",
   "assets": {
     "directory": "./out",
+    "binding": "ASSETS",
     "not_found_handling": "404-page",
-    "html_handling": "auto-trailing-slash"
+    "html_handling": "auto-trailing-slash",
+    "run_worker_first": ["/robots.txt"]
   },
   "observability": { "enabled": true }
-  // Custom domain: after the first deploy add ingilizcekurslari.com under
-  // Workers > ingilizcekurslari > Settings > Domains & Routes,
-  // or uncomment the block below (the zone must be on this Cloudflare account).
-  // ,"routes": [
-  //   { "pattern": "ingilizcekurslari.com", "custom_domain": true },
-  //   { "pattern": "www.ingilizcekurslari.com", "custom_domain": true }
-  // ]
+  // Custom domain: add ingilizcekurslari.com under Workers > ingilizcekurslari > Domains.
+  // robots.txt blocks Googlebot only on the *.workers.dev host (worker/index.js).
 }
