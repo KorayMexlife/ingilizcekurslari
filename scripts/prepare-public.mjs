@@ -96,7 +96,7 @@ fs.writeFileSync(
     sm.map((r) => `<url><loc>${ORIGIN}${encodeURI(r)}</loc><lastmod>${today}</lastmod></url>`).join("\n") +
     "\n</urlset>\n"
 );
-fs.writeFileSync(o("robots.txt"), `User-agent: *\nAllow: /\nDisallow: /ara/\nDisallow: /cevrimdisi/\nSitemap: ${ORIGIN}/sitemap.xml\n`);
+fs.writeFileSync(o("robots.txt"), "User-agent: *\nDisallow: /\n");
 
 // Cloudflare static asset headers (cache static files, keep HTML fresh, no-cache for the service worker)
 fs.writeFileSync(
