@@ -25,10 +25,14 @@
     root.querySelectorAll("[data-today]").forEach(function (el) { if (el.closest(".facts") && el.closest("main") && el.closest("main").querySelector(".facts [data-oh]").__lf) return; var t = todayTxt(parseH(el)); if (t) el.textContent = t; });
     root.querySelectorAll("[data-hrs] tr").forEach(function (tr) { if (+tr.getAttribute("data-day") === nowTR().day) tr.className = "today"; });
   }
-  function listing(L, preset) {
+  /* filters, search and panel state live in history.state, the address never changes */
+  var ASV = typeof document !== "undefined" && document.currentScript && document.currentScript.src.split("?")[1];
+  function hs() { try { var s = history.state; return s && typeof s === "object" ? s : {}; } catch (e) { return {}; } }
+  function hset(p, push) { if (root.IK_SPA) return; try { history[push ? "pushState" : "replaceState"](Object.assign({}, hs(), p), ""); } catch (e) {} }
+  function listing(L, preset, mem) {
     var cards = Array.prototype.slice.call(L.querySelectorAll(".cards > .card"));
     var box = L.querySelector(".cards"), per = +L.getAttribute("data-page") || 24, shown = per;
-    var st = { q: "", ic: "", sort: "rec", tags: {}, tog: {} };
+    var st = { q: "", ic: "", sort: "rec", tags: {}, tog: {} }, live = false;
     function apply(reset) {
       if (reset) shown = per;
       var q = IKSiteNorm(st.q), tags = Object.keys(st.tags);
@@ -53,12 +57,20 @@
       L.querySelector("[data-count]").textContent = vis.length.toLocaleString("tr-TR") + " kurs listeleniyor";
       L.querySelector("[data-empty]").classList.toggle("hidden", vis.length > 0);
       L.querySelector("[data-more]").classList.toggle("hidden", vis.length <= shown);
+      if (live && mem) { var o = {}; o[mem] = { st: st, shown: shown }; hset(o); }
     }
     L.querySelectorAll("[data-f]").forEach(function (el) { el.addEventListener("input", function () { st[el.getAttribute("data-f")] = el.value; apply(true); }); });
     L.querySelectorAll("[data-tag]").forEach(function (b) { b.addEventListener("click", function () { var t = b.getAttribute("data-tag"); if (st.tags[t]) delete st.tags[t]; else st.tags[t] = 1; b.classList.toggle("on"); apply(true); }); });
     L.querySelectorAll("[data-tog]").forEach(function (b) { b.addEventListener("click", function () { var t = b.getAttribute("data-tog"); st.tog[t] = !st.tog[t]; b.classList.toggle("on"); apply(true); }); });
     L.querySelector("[data-more]").addEventListener("click", function () { shown += per; apply(false); });
-    if (preset) {
+    L.querySelectorAll("[data-tag],[data-tog]").forEach(function (b) { b.type = "button"; b.setAttribute("aria-pressed", "false"); b.addEventListener("click", function () { b.setAttribute("aria-pressed", b.classList.contains("on") ? "true" : "false"); }); });
+    var old = mem && !root.IK_SPA && hs()[mem];
+    if (old && old.st) {
+      st = old.st;
+      L.querySelectorAll("[data-f]").forEach(function (el) { el.value = st[el.getAttribute("data-f")] || (el.getAttribute("data-f") === "sort" ? "rec" : ""); });
+      L.querySelectorAll("[data-tag]").forEach(function (b) { b.classList.toggle("on", !!st.tags[b.getAttribute("data-tag")]); });
+      L.querySelectorAll("[data-tog]").forEach(function (b) { b.classList.toggle("on", !!st.tog[b.getAttribute("data-tog")]); });
+    } else if (preset) {
       var P = new URLSearchParams(preset);
       (P.get("program") || "").split(",").filter(Boolean).forEach(function (t) { var b = L.querySelector('[data-tag="' + t + '"]'); if (b) { st.tags[t] = 1; b.classList.add("on"); } });
       var fm = { acik: "open", "hafta-sonu": "we", web: "w" };
@@ -66,12 +78,90 @@
       var so = { puan: "sc", az: "az" }[P.get("sirala")]; if (so) { st.sort = so; L.querySelector('[data-f="sort"]').value = so; }
       var ic = P.get("ilce"), sel = L.querySelector('[data-f="ic"]'); if (ic && sel) { st.ic = ic; sel.value = ic; }
     }
-    apply(true);
+    L.querySelectorAll("[data-tag],[data-tog]").forEach(function (b) { b.setAttribute("aria-pressed", b.classList.contains("on") ? "true" : "false"); });
+    if (old && old.shown) { shown = old.shown; apply(false); } else apply(true);
+    live = true;
+  }
+
+  /* ---------- in-page results panel, opened by search boxes and filter links ---------- */
+  var siteP = null;
+  function loadSite() {
+    if (siteP) return siteP;
+    var js = root.IKSite ? Promise.resolve() : new Promise(function (ok, no) { var s = document.createElement("script"); s.src = "/assets/render.js" + (ASV ? "?" + ASV : ""); s.onload = ok; s.onerror = no; document.head.appendChild(s); });
+    var data = fetch("/data/search.json").then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); });
+    siteP = Promise.all([js, data]).then(function (x) { return root.IKSite.Site(x[1], "static"); });
+    siteP.catch(function () { siteP = null; });
+    return siteP;
+  }
+  var NORES = "Sonuç bulunamadı. Daha kısa bir arama deneyin, örneğin yalnızca ilçe adı.";
+  function fillSearch(site, q, box, key) {
+    var r = site.search(q);
+    box.innerHTML = r.list.length ? site.listing(r.list) : "";
+    if (r.list.length) { hours(box); listing(box.querySelector(".listing"), r.open ? "filtre=acik" : "", key); }
+    return r.list.length;
+  }
+  var panel = null, panelBack = null, panelN = 0;
+  function panelEl() {
+    if (panel) return panel;
+    var d = document.createElement("dialog"); d.className = "ikp"; d.setAttribute("aria-labelledby", "ikp-t");
+    d.innerHTML = '<div class="ikp-h"><div class="ikp-top"><h2 id="ikp-t"></h2><button type="button" class="ikp-x" aria-label="Sonuçları kapat">✕</button></div>' +
+      '<form class="sbox" role="search"><input name="q" type="text" enterkeyhint="search" autocomplete="off" placeholder="İl, ilçe, kurs adı veya program yazın" aria-label="Kurs ara"><button class="btn" type="submit">Ara</button></form>' +
+      '<p class="ikp-m" role="status"></p></div><div class="ikp-b"></div>';
+    document.body.appendChild(d);
+    d.addEventListener("cancel", function (e) { e.preventDefault(); panelClose(); });
+    d.addEventListener("click", function (e) { if (e.target === d || e.target.closest(".ikp-x")) panelClose(); });
+    d.querySelector("form").addEventListener("submit", function (e) { e.preventDefault(); var q = d.querySelector("input").value.trim(); if (q) { hset({ ik: { q: q }, ikf: null }); panelShow({ q: q }); } });
+    return (panel = d);
+  }
+  function panelOpen(spec) { panelBack = document.activeElement; hset({ ik: spec, ikf: null }, true); panelShow(spec); }
+  function panelHide() {
+    panelN++;
+    if (!panel || !panel.open) return;
+    panel.close(); document.documentElement.classList.remove("ikp-open");
+    if (panelBack && panelBack.isConnected) panelBack.focus({ preventScroll: true });
+  }
+  function panelClose() { var had = hs().ik; panelHide(); if (had) history.back(); }
+  function panelShow(spec) {
+    var d = panelEl(), h = d.querySelector("h2"), m = d.querySelector(".ikp-m"), b = d.querySelector(".ikp-b"), n = ++panelN;
+    h.textContent = spec.q ? "“" + spec.q + "” için kurslar" : "İngilizce kursları";
+    d.querySelector("input").value = spec.q || ""; m.textContent = "Kurslar yükleniyor"; b.innerHTML = "";
+    if (!d.open) { d.showModal(); document.documentElement.classList.add("ikp-open"); }
+    d.scrollTop = 0;
+    if (!spec.q) d.querySelector(".ikp-x").focus();
+    loadSite().then(function (site) {
+      if (n !== panelN) return;
+      if (spec.q) { m.textContent = fillSearch(site, spec.q, b, "ikf") ? "" : NORES; return; }
+      var I = site.il[spec.il], C = I && spec.ic && I.ic[spec.ic]; if (!I) { location.href = spec.u; return; }
+      var name = C ? C.name + ", " + I.name : I.name;
+      h.textContent = name + " İngilizce kursları"; m.innerHTML = "<a></a>"; m.firstChild.href = spec.u; m.firstChild.textContent = (C ? C.name : I.name) + " sayfasını aç →";
+      var ics = Object.keys(I.ic).map(function (k) { return I.ic[k]; }).sort(function (x, y) { return y.items.length - x.items.length; });
+      b.innerHTML = C ? site.listing(C.items) : site.listing(I.items, { ilce: ics });
+      hours(b); listing(b.querySelector(".listing"), spec.p, "ikf");
+    }).catch(function (e) { console.error(e); if (n === panelN) m.textContent = "Kurslar yüklenemedi. Bağlantınızı kontrol edip yeniden deneyin."; });
+  }
+  function panelInit(onAra) {
+    document.addEventListener("click", function (e) {
+      if (e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      var a = e.target.closest && e.target.closest("a[data-q],a[data-preset]"); if (!a) return;
+      var q = a.getAttribute("data-q");
+      if (q) { e.preventDefault(); if (onAra) onAra(q); else panelOpen({ q: q }); return; }
+      var u = a.getAttribute("href"), s = u.split("/").filter(Boolean);
+      if (s[0] !== "ingilizce-kursu" || !s[1]) return;
+      e.preventDefault(); panelOpen({ il: s[1], ic: s[2] || "", p: a.getAttribute("data-preset"), u: u });
+    });
+    root.addEventListener("popstate", function () { var k = hs().ik; if (k) panelShow(k); else panelHide(); });
+    if (hs().ik) panelShow(hs().ik);
+  }
+  /* links shared before with ?q= or ?filtre= still open filtered, then the address is cleaned */
+  function cleanUrl() {
+    var P = new URLSearchParams(location.search), hit = false;
+    ["q", "program", "filtre", "sirala", "ilce"].forEach(function (k) { if (P.has(k)) { hit = true; P.delete(k); } });
+    if (hit) try { var s = P.toString(); history.replaceState(history.state, "", location.pathname + (s ? "?" + s : "") + location.hash); } catch (e) {}
   }
   var TRM = { "ç": "c", "ğ": "g", "ı": "i", "ö": "o", "ş": "s", "ü": "u", "Ç": "c", "Ğ": "g", "İ": "i", "I": "i", "Ö": "o", "Ş": "s", "Ü": "u" };
   var IKSiteNorm = function (s) { return String(s || "").replace(/[çğıöşüÇĞİIÖŞÜ]/g, function (c) { return TRM[c]; }).toLowerCase().replace(/[^a-z0-9]+/g, " ").trim(); };
 
-  function mk(meta, u, preset) { return meta.mode === "spa" ? 'href="' + u + '"' + (preset ? ' data-preset="' + preset + '"' : "") : 'href="' + u + (preset ? "?" + preset : "") + '"'; }
+  function mk(meta, u, preset) { return meta.mode === "spa" ? 'href="' + u + '"' + (preset ? ' data-preset="' + preset + '"' : "") : 'href="' + u + '"' + (preset ? ' data-preset="' + preset + '"' : ""); }
   function escH(s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;"); }
   function fmtN(n) { return Number(n).toLocaleString("tr-TR"); }
 
@@ -92,7 +182,7 @@
     var meta = JSON.parse(F.getAttribute("data-fmeta")), grid = F.querySelector("[data-fgrid]");
     var cards = Array.prototype.slice.call(grid.children), st = { t: "", c: "" };
     var all = F.querySelector("[data-fall]"), emp = F.querySelector("[data-fempty]");
-    function setLink(a, u, preset) { a.setAttribute("href", meta.mode === "spa" ? u : u + (preset ? "?" + preset : "")); if (meta.mode === "spa") { if (preset) a.setAttribute("data-preset", preset); else a.removeAttribute("data-preset"); } }
+    function setLink(a, u, preset) { a.setAttribute("href", u); if (preset) a.setAttribute("data-preset", preset); else a.removeAttribute("data-preset"); }
     function apply() {
       var vis = cards.filter(function (c) { return (!st.t || (" " + c.getAttribute("data-t") + " ").indexOf(" " + st.t + " ") > -1) && (!st.c || c.getAttribute("data-il") === st.c); });
       if (!st.t && !st.c) vis = cards.filter(function (c) { return c.hasAttribute("data-top"); }).sort(function (a, b) { return a.getAttribute("data-top") - b.getAttribute("data-top"); });
@@ -658,7 +748,7 @@
           c.querySelector("[data-ctl]").textContent = t ? names[t] + " kursu" : "İngilizce kursu";
           c.classList.toggle("dim", !n);
           c.setAttribute("href", t ? u[t] : c.getAttribute("data-base"));
-          if (root.IK_SPA) { if (t) c.setAttribute("data-preset", "program=" + t); else c.removeAttribute("data-preset"); }
+          if (t) c.setAttribute("data-preset", "program=" + t); else c.removeAttribute("data-preset");
           c.classList.remove("flip"); void c.offsetWidth; c.classList.add("flip");
         });
       });
@@ -998,10 +1088,17 @@
     ctx = ctx || {};
     hours(el);
     var preset = ctx.preset != null ? ctx.preset : (typeof location !== "undefined" && !ctx.spa ? location.search.slice(1) : "");
-    el.querySelectorAll(".listing").forEach(function (L) { listing(L, preset); });
+    el.querySelectorAll(".listing").forEach(function (L) { listing(L, preset, "lst"); });
     faqTabs(el); featured(el); explorer(el, ctx); heroMap(el, ctx); progFx(el); reviewsFx(el); if (typeof document !== "undefined") cmpTray();
+    var res = el.querySelector("[data-sres]"), run = null;
     el.querySelectorAll("form[data-search]").forEach(function (f) {
-      f.addEventListener("submit", function (e) { e.preventDefault(); var q = f.querySelector("input").value.trim(); if (ctx.goSearch) ctx.goSearch(q); else location.href = "/ara/?q=" + encodeURIComponent(q); });
+      if (!ctx.spa) f.addEventListener("focusin", function () { loadSite().catch(function () {}); }, { once: true });
+      f.addEventListener("submit", function (e) {
+        e.preventDefault(); var i = f.querySelector("input"), q = i.value.trim();
+        if (ctx.goSearch) return ctx.goSearch(q);
+        if (!q) return i.focus();
+        if (run) run(q, true); else panelOpen({ q: q });
+      });
     });
     el.querySelectorAll("form[data-news]").forEach(function (f) {
       f.addEventListener("submit", function (e) {
@@ -1009,23 +1106,20 @@
         msg.textContent = ctx.spa ? "Önizleme sürümünde bülten formu bir listeye bağlı değil." : "Teşekkürler, aboneliğinizi onaylamak için e-postanızı kontrol edin.";
       });
     });
-    var res = el.querySelector("[data-sres]");
     if (res) {
-      var input = el.querySelector("[data-sq]"), cnt = el.querySelector("[data-scount]");
-      var run = function (q) {
-        input.value = q;
-        var go = function (site) {
-          var r = site.search(q), list = r.list;
-          if (r.open) list = list.filter(function (it) { return isOpen(it.h) === true; });
-          cnt.textContent = q ? (list.length ? list.length.toLocaleString("tr-TR") + " kurs bulundu" + (list.length > 60 ? ", ilk 60 kurs gösteriliyor" : "") : "Sonuç bulunamadı. Daha kısa bir arama deneyin, örneğin yalnızca ilçe adı.") : "Aramak için yukarıya bir il, ilçe veya program yazın.";
-          res.innerHTML = list.slice(0, 60).map(function (it) { return site.card(it); }).join("");
-          hours(res);
-        };
-        if (ctx.site) go(ctx.site);
-        else fetch("/data/search.json").then(function (r) { return r.json(); }).then(function (d) { ctx.site = root.IKSite.Site(d, "static"); go(ctx.site); });
+      var input = el.querySelector("[data-sq]"), cnt = el.querySelector("[data-scount]"), turn = 0;
+      run = function (q, fresh) {
+        var n = ++turn; input.value = q;
+        if (fresh) hset({ araq: q, lst: null });
+        if (!q) { res.innerHTML = ""; cnt.textContent = "Aramak için yukarıya bir il, ilçe veya program yazın."; return; }
+        cnt.textContent = "Kurslar yükleniyor";
+        (ctx.site ? Promise.resolve(ctx.site) : loadSite()).then(function (site) { if (n === turn) cnt.textContent = fillSearch(site, q, res, "lst") ? "" : NORES; })
+          .catch(function (e) { console.error(e); if (n === turn) cnt.textContent = "Kurslar yüklenemedi. Bağlantınızı kontrol edip yeniden deneyin."; });
       };
-      run(ctx.q != null ? ctx.q : (new URLSearchParams(location.search).get("q") || ""));
+      if (ctx.q != null) run(ctx.q);
+      else { var q0 = new URLSearchParams(location.search).get("q"); if (q0) run(q0, true); else run(hs().araq || ""); }
     }
+    if (!ctx.spa && !root.IK_SPA && typeof document !== "undefined") { cleanUrl(); panelInit(run && function (q) { run(q, true); }); }
   }
   root.IKClient = { hydrate: hydrate };
   if (!root.IK_SPA && typeof document !== "undefined") document.addEventListener("DOMContentLoaded", function () { hydrate(document.body); pwa(); });
