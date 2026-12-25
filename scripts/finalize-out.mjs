@@ -4,8 +4,11 @@
 // which keeps the deploy well under the Workers static asset limits.
 import fs from "node:fs";
 import path from "node:path";
+import crypto from "node:crypto";
 
 const OUT = path.join(process.cwd(), "out");
+// asset URLs carry a content hash, so returning visitors never run an old cached script
+const AV = crypto.createHash("sha1").update(["site.css", "client.js", "render.js"].map((x) => fs.readFileSync(path.join(OUT, "assets", x), "utf8")).join("")).digest("hex").slice(0, 10);
 let html = 0, txt = 0, before = 0, after = 0;
 
 function walk(dir) {
@@ -23,6 +26,7 @@ function walk(dir) {
       // Next.js runtime chunks and their preloads
       .replace(/<script src="\/_next\/[^"]*"[^>]*><\/script>/g, "")
       .replace(/<link rel="preload" as="script"[^>]*href="\/_next\/[^"]*"[^>]*\/?>/g, "")
+      .replace(/"\/assets\/(site\.css|client\.js|render\.js)"/g, `"/assets/$1?v=${AV}"`)
       // the hidden <next-route-announcer> host and template markers are harmless, leave them
       ;
     after += s.length;
