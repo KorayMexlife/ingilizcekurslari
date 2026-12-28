@@ -21,6 +21,11 @@ let site: any = null;
 export function getSite() {
   if (!site) {
     const data = JSON.parse(fs.readFileSync(path.join(process.cwd(), "data/kurslar.json"), "utf8"));
+    const media = JSON.parse(fs.readFileSync(path.join(process.cwd(), "data/media.json"), "utf8"));
+    for (const it of data.items) {
+      if (media.logos[it.s]) it.lg = media.logos[it.s];
+      if (media.photos[it.s]) it.gp = media.photos[it.s];
+    }
     site = R.Site(data, "static");
   }
   return site;
