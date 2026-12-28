@@ -15,6 +15,11 @@ const mk = (d) => fs.mkdirSync(d, { recursive: true });
 
 const R = require(p("lib/render.js"));
 const DATA = JSON.parse(fs.readFileSync(p("data/kurslar.json"), "utf8"));
+const MEDIA = JSON.parse(fs.readFileSync(p("data/media.json"), "utf8"));
+for (const it of DATA.items) {
+  if (MEDIA.logos[it.s]) it.lg = MEDIA.logos[it.s];
+  if (MEDIA.photos[it.s]) it.gp = MEDIA.photos[it.s];
+}
 const site = R.Site(JSON.parse(JSON.stringify(DATA)), "static");
 const routes = site.routes();
 
@@ -33,13 +38,19 @@ fs.copyFileSync(p("data/tr-iller.json"), o("assets/tr-iller.json"));
 fs.copyFileSync(p("site/logo.png"), o("assets/logo.png"));
 for (const f of fs.readdirSync(p("site/cities"))) fs.copyFileSync(p("site/cities", f), o("assets/cities", f));
 
+// course logos and venue photos, packed as base64 in site/media/pack-N.json
+mk(o("assets/logos"));
+mk(o("assets/kurs"));
+for (const f of fs.readdirSync(p("site/media")).filter((x) => x.endsWith(".json")))
+  for (const [name, b64] of Object.entries(JSON.parse(fs.readFileSync(p("site/media", f), "utf8")))) fs.writeFileSync(o("assets", name), Buffer.from(b64, "base64"));
+
 // search index and map points used by client.js
 const slim = {
   total: DATA.total,
   tags: DATA.tags,
   items: DATA.items.map((it) => {
     const n = it.rv.length, sc = n ? it.rv.reduce((a, r) => a + r.r, 0) / n : 0;
-    const { rv, a, k, ph, ...rest } = it;
+    const { rv, a, k, ph, gp, ...rest } = it;
     return { ...rest, nr: n, sc };
   }),
 };
