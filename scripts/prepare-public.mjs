@@ -56,7 +56,7 @@ fs.copyFileSync(p("site/icons/apple-touch-icon.png"), o("apple-touch-icon.png"))
 const hasShots = fs.existsSync(p("site/icons/screen-wide.png"));
 const icon192 = [{ src: "/assets/icons/icon-192.png", sizes: "192x192" }];
 const manifest = {
-  id: "/", name: "İngilizceKurslari.com | Türkiye İngilizce kurs rehberi", short_name: "İngilizce Kursları",
+  id: "/", name: "İngilizce Kursları | Türkiye İngilizce kurs rehberi", short_name: "İngilizce Kursları",
   description: "Türkiye'deki " + DATA.items.length.toLocaleString("tr-TR") + " İngilizce kursunu il, ilçe, program ve çalışma saatine göre karşılaştırın.",
   lang: "tr", dir: "ltr", start_url: "/", scope: "/", display: "standalone", display_override: ["standalone", "minimal-ui"], orientation: "any",
   theme_color: "#0B1426", background_color: "#F7F6F2", categories: ["education", "reference", "travel"], prefer_related_applications: false,
