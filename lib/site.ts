@@ -4,7 +4,7 @@ import path from "node:path";
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const R = require("./render.js");
 
-export const ORIGIN = "https://ingilizcekurslari.com";
+export const ORIGIN = "https://ingilizcekurslari.courses";
 
 export type Rendered = {
   title: string;
