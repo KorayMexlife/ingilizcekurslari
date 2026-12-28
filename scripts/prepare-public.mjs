@@ -8,7 +8,7 @@ import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
 const ROOT = process.cwd();
 const OUT = path.join(ROOT, "public");
-const ORIGIN = "https://ingilizcekurslari.com";
+const ORIGIN = "https://ingilizcekurslari.courses";
 const p = (...a) => path.join(ROOT, ...a);
 const o = (...a) => path.join(OUT, ...a);
 const mk = (d) => fs.mkdirSync(d, { recursive: true });
@@ -96,7 +96,7 @@ fs.writeFileSync(
     sm.map((r) => `<url><loc>${ORIGIN}${encodeURI(r)}</loc><lastmod>${today}</lastmod></url>`).join("\n") +
     "\n</urlset>\n"
 );
-fs.writeFileSync(o("robots.txt"), "User-agent: *\nDisallow: /\n");
+fs.writeFileSync(o("robots.txt"), `User-agent: *\nAllow: /\n\nSitemap: ${ORIGIN}/sitemap.xml\n`);
 
 // Cloudflare static asset headers (cache static files, keep HTML fresh, no-cache for the service worker)
 fs.writeFileSync(
